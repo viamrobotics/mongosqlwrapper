@@ -43,6 +43,7 @@ jobs:
         toolchain: stable
         target: ${{ matrix.target }}
         override: true
+        components: llvm-tools
 
     - name: Configure Git for private dependencies
       run: |
@@ -61,6 +62,48 @@ jobs:
         use-cross: true
         command: build
         args: --release --target=aarch64-unknown-linux-gnu
+
+    # Rust's prebuilt std embeds LLVM bitcode in every object, and Go >= 1.26.11
+    # refuses to link cgo archives containing LTO sections. ELF carries it in
+    # .llvmbc/.llvmcmd; Mach-O in __LLVM,__bitcode/__cmdline (stripped below).
+    - name: Strip embedded LLVM bitcode
+      if: runner.os == 'Linux'
+      env:
+        TARGET: ${{ matrix.target }}
+        ARTIFACT: ${{ matrix.artifact_name }}
+      run: |
+        LIB="target/$TARGET/release/$ARTIFACT"
+        OBJCOPY=objcopy
+        if [ "$TARGET" = "aarch64-unknown-linux-gnu" ]; then
+          sudo apt-get update
+          sudo apt-get install -y binutils-aarch64-linux-gnu
+          OBJCOPY=aarch64-linux-gnu-objcopy
+        fi
+        "$OBJCOPY" --remove-section=.llvmbc --remove-section=.llvmcmd "$LIB"
+        # No grep -q: an early exit would SIGPIPE readelf, and under the runner's
+        # pipefail that turns a match into a false negative.
+        if readelf -S -W "$LIB" | grep -E '\.llvm(bc|cmd)' > /dev/null; then
+          echo "LLVM bitcode sections still present in $LIB" >&2
+          exit 1
+        fi
+
+    # Apple's toolchain has no objcopy; use the llvm-objcopy from rustup's
+    # llvm-tools component, which handles both arm64 and x86_64 Mach-O.
+    - name: Strip embedded LLVM bitcode (macOS)
+      if: runner.os == 'macOS'
+      env:
+        TARGET: ${{ matrix.target }}
+        ARTIFACT: ${{ matrix.artifact_name }}
+      run: |
+        LIB="target/$TARGET/release/$ARTIFACT"
+        HOST="$(rustc -vV | sed -n 's/^host: //p')"
+        OBJCOPY="$(rustc --print sysroot)/lib/rustlib/$HOST/bin/llvm-objcopy"
+        "$OBJCOPY" --remove-section=__LLVM,__bitcode --remove-section=__LLVM,__cmdline "$LIB"
+        # No grep -q, for the same pipefail reason as the Linux step.
+        if otool -l "$LIB" | grep -E 'sectname __(bitcode|cmdline)' > /dev/null; then
+          echo "LLVM bitcode sections still present in $LIB" >&2
+          exit 1
+        fi
 
     - name: Upload artifact
       uses: actions/upload-artifact@v4
