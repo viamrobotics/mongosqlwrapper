@@ -18,6 +18,8 @@ env:
 jobs:
   build:
     runs-on: ${{ matrix.os }}
+    env:
+      LIB: target/${{ matrix.target }}/release/${{ matrix.artifact_name }}
     strategy:
       matrix:
         include:
@@ -44,6 +46,9 @@ jobs:
         target: ${{ matrix.target }}
         override: true
 
+    - name: Install llvm-tools
+      run: rustup component add llvm-tools
+
     - name: Configure Git for private dependencies
       run: |
         git config --global url."https://x-access-token:${GITHUB_TOKEN}@github.com/".insteadOf "https://github.com/"
@@ -61,6 +66,23 @@ jobs:
         use-cross: true
         command: build
         args: --release --target=aarch64-unknown-linux-gnu
+
+    # Go 1.26.11+ won't link Rust's embedded bitcode (GO-2026-6853). The first check proves
+    # the last one can fail.
+    - name: Install Go
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: scripts/check-go-linkable/go.mod
+        cache: false
+
+    - name: Check Go refuses the unstripped library
+      run: scripts/check-go-linkable.sh --expect-reject "$LIB"
+
+    - name: Strip LLVM bitcode
+      run: scripts/strip-llvm-bitcode.sh "$LIB"
+
+    - name: Check Go accepts the stripped library
+      run: scripts/check-go-linkable.sh "$LIB"
 
     - name: Upload artifact
       uses: actions/upload-artifact@v4
