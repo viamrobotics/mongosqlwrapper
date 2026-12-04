@@ -62,6 +62,30 @@ jobs:
         command: build
         args: --release --target=aarch64-unknown-linux-gnu
 
+    # Rust's prebuilt std embeds LLVM bitcode in every object, and Go >= 1.26.11
+    # refuses to link cgo archives containing LTO sections. macOS artifacts are
+    # not handled yet: Mach-O carries the bitcode in an __LLVM segment.
+    - name: Strip embedded LLVM bitcode
+      if: runner.os == 'Linux'
+      env:
+        TARGET: ${{ matrix.target }}
+        ARTIFACT: ${{ matrix.artifact_name }}
+      run: |
+        LIB="target/$TARGET/release/$ARTIFACT"
+        OBJCOPY=objcopy
+        if [ "$TARGET" = "aarch64-unknown-linux-gnu" ]; then
+          sudo apt-get update
+          sudo apt-get install -y binutils-aarch64-linux-gnu
+          OBJCOPY=aarch64-linux-gnu-objcopy
+        fi
+        "$OBJCOPY" --remove-section=.llvmbc --remove-section=.llvmcmd "$LIB"
+        # No grep -q: an early exit would SIGPIPE readelf, and under the runner's
+        # pipefail that turns a match into a false negative.
+        if readelf -S -W "$LIB" | grep -E '\.llvm(bc|cmd)' > /dev/null; then
+          echo "LLVM bitcode sections still present in $LIB" >&2
+          exit 1
+        fi
+
     - name: Upload artifact
       uses: actions/upload-artifact@v4
       with:
