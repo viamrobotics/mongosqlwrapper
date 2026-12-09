@@ -56,5 +56,9 @@ for archive in "$@"; do
     before=$(wc -c <"$archive")
     "$OBJCOPY" "${ARGS[@]}" "$archive"
     after=$(wc -c <"$archive")
-    echo "Stripped LLVM bitcode from $archive: $((before)) -> $((after)) bytes"
+    if [ "$after" -lt "$before" ]; then
+        echo "Stripped LLVM bitcode from $archive: $((before)) -> $((after)) bytes"
+    else
+        echo "warning: $archive didn't shrink ($((before)) -> $((after)) bytes): already stripped, or no bitcode under the names we know" >&2
+    fi
 done

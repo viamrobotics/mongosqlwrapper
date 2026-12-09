@@ -25,7 +25,13 @@ trap 'rm -rf "$WORK"' EXIT
 cp "$SCRIPT_DIR"/check-go-linkable/* "$WORK/"
 mkdir "$WORK/lib"
 
-echo "Checking with $(cd "$WORK" && go env GOVERSION)"
+# go.mod asks for 1.26.11, so an older Go fails here unless it can fetch a newer toolchain.
+# (go env alone doesn't check go.mod; go list -m does.)
+if ! gover=$(cd "$WORK" && go list -m >/dev/null && go env GOVERSION); then
+    echo "error: need Go 1.26.11+ (see above)" >&2
+    exit 1
+fi
+echo "Checking with $gover"
 failed=0
 n=0
 for archive in "$@"; do

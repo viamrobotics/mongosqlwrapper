@@ -75,8 +75,12 @@ jobs:
         go-version-file: scripts/check-go-linkable/go.mod
         cache: false
 
+    # Only a warning: if a newer Rust stops embedding bitcode, the unstripped library is
+    # fine and stripping is no longer needed.
     - name: Check Go refuses the unstripped library
-      run: scripts/check-go-linkable.sh --expect-reject "$LIB"
+      run: |
+        scripts/check-go-linkable.sh --expect-reject "$LIB" ||
+          echo "::warning::Go didn't refuse the unstripped library for bitcode (see log). If Rust no longer embeds it, the strip step can go."
 
     - name: Strip LLVM bitcode
       run: scripts/strip-llvm-bitcode.sh "$LIB"
