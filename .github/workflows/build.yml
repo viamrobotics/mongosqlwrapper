@@ -45,9 +45,7 @@ jobs:
         toolchain: stable
         target: ${{ matrix.target }}
         override: true
-
-    - name: Install llvm-tools
-      run: rustup component add llvm-tools
+        components: llvm-tools
 
     - name: Configure Git for private dependencies
       run: |
