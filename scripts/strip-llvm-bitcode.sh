@@ -3,7 +3,7 @@
 # (GO-2026-6853). Edits archives in place; safe to rerun.
 #
 # Only embedded bitcode is removed. Other LTO sections may be an object's only code, so if
-# one shows up we want check-go-linkable.sh to fail rather than strip it.
+# one shows up we want Go to refuse the archive rather than strip it.
 #
 # Usage: strip-llvm-bitcode.sh <archive>...
 # llvm-objcopy: $LLVM_OBJCOPY, else rustup's llvm-tools, else PATH.

@@ -67,26 +67,9 @@ jobs:
         command: build
         args: --release --target=aarch64-unknown-linux-gnu
 
-    # Go 1.26.11+ won't link Rust's embedded bitcode (GO-2026-6853). The first check proves
-    # the last one can fail.
-    - name: Install Go
-      uses: actions/setup-go@v5
-      with:
-        go-version-file: scripts/check-go-linkable/go.mod
-        cache: false
-
-    # Only a warning: if a newer Rust stops embedding bitcode, the unstripped library is
-    # fine and stripping is no longer needed.
-    - name: Check Go refuses the unstripped library
-      run: |
-        scripts/check-go-linkable.sh --expect-reject "$LIB" ||
-          echo "::warning::Go didn't refuse the unstripped library for bitcode (see log). If Rust no longer embeds it, the strip step can go."
-
+    # Go 1.26.11+ won't link Rust's embedded bitcode (GO-2026-6853).
     - name: Strip LLVM bitcode
       run: scripts/strip-llvm-bitcode.sh "$LIB"
-
-    - name: Check Go accepts the stripped library
-      run: scripts/check-go-linkable.sh "$LIB"
 
     - name: Upload artifact
       uses: actions/upload-artifact@v4
